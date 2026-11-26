@@ -5,11 +5,13 @@ mod goods;
 mod needs;
 mod recipes;
 mod resources;
+mod book_keeping;
 
 pub use goods::*;
 pub use needs::*;
 pub use recipes::*;
 pub use resources::*;
+pub use book_keeping::*;
 
 use std::collections::{BTreeMap, HashMap};
 

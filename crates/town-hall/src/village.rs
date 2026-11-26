@@ -13,7 +13,7 @@ use crate::{
     GET_TO_KNOW_LAYER_SIZES, GIVE_OUTPUT_START, INITIAL_ENTITY_MONEY, Inventory,
     KNOWN_PERSON_COUNT, KNOWN_PERSON_MASK_WORDS, KnownPeoplePool, MONOMIAL_FEATURE_COUNT, Need,
     NeedComponent, PREDICT_OUTPUT_START, Position, PropertyPoint, ReaderKind, ReaderPool,
-    STARTING_POPULATION, World, give_output, predict_output,
+    STARTING_POPULATION, World, give_output, predict_output, DealBook, StockBook,
 };
 
 const BASELINE_NEED_RECOVERY_RATE: f32 = 0.05;
@@ -60,6 +60,8 @@ pub struct Village {
     iterations: u128,
     economy: Economy,
     world: World,
+    deal_book: DealBook,
+    stock_book: StockBook
 }
 
 impl Default for Village {
@@ -631,7 +633,7 @@ impl Village {
         }
 
         if best_output == CONSERVE_OUTPUT {
-            return Action::Conserve;
+            return Action::DoNothing;
         }
         let margin = if second.is_finite() {
             (best - second).max(0.0)

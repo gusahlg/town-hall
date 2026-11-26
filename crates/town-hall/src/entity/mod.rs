@@ -1,4 +1,11 @@
+//! This file describes what en entity should be as in what values it holds and what happens when
+//! its state gets updated. The module called actions.rs decsribes more specifically what different
+//! actions an entity can take at each step in the simulation.
+
 use crate::{Inventory, Need, Position};
+
+mod actions;
+pub use actions::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EntityId(pub u128);
@@ -7,19 +14,13 @@ impl EntityId {
     pub(crate) const VACANT: Self = Self(u128::MAX);
 }
 
+/// A person is simply a single individual whilst a collection is a group of people that more or
+/// less act together like an entity. The group dynamics of a collection is a thing that I might go
+/// into more later and its for now quite simplistic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityKind {
     Person,
-    Company,
-}
-
-/// Temporary action vocabulary. The neural/social layout is stable, but these
-/// economic choices will be replaced once the decision model is designed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    Predict { amount: u64, target: EntityId },
-    Conserve,
-    Give { amount: u64, target: EntityId },
+    Collection,
 }
 
 pub type Money = u64;
@@ -32,6 +33,8 @@ pub struct Entity {
     location: Position,
     id: EntityId,
     last_action: Action,
+    // The number of actions they can take each tick
+    action_points: u8,
     needs: Vec<Need>,
 }
 
@@ -42,6 +45,7 @@ impl Entity {
         money: Money,
         location: Position,
         needs: Vec<Need>,
+        action_points: u8,
         id: EntityId,
     ) -> Self {
         Self {
@@ -50,7 +54,8 @@ impl Entity {
             money,
             location,
             id,
-            last_action: Action::Conserve,
+            last_action: Action::DoNothing,
+            action_points,
             needs,
         }
     }

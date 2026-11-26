@@ -82,7 +82,7 @@ impl<T> Arena<T> {
         return available_index;
     }
     pub fn remove_item(&mut self, index: usize) {
-        assert!(self.slots[index].is_none(), "removing an item twice is not allowed");
+        assert!(self.slots[index].is_some(), "removing an item twice is not allowed");
         self.free_indices.push(index);
         self.slots[index].take();
     }

@@ -5,7 +5,7 @@ mod goods;
 mod needs;
 mod recipes;
 mod resources;
-mod book_keeping;
+mod bookkeeping;
 
 pub use goods::*;
 pub use needs::*;

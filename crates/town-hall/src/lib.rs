@@ -1,9 +1,11 @@
 mod connections;
 mod constants;
+mod decoding;
 mod entity;
 mod known_people;
 mod market;
 mod nfn;
+mod observations;
 mod village;
 mod world;
 

@@ -1,4 +1,3 @@
-use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -6,14 +5,15 @@ use anyhow::{Result, ensure};
 use neuro_ash::{BatchEvaluator, DenseNetworkPool, NetworkShape, Random, f16};
 use rayon::prelude::*;
 
+use crate::decoding::decode_action;
+use crate::observations::build_action_inputs;
 use crate::{
-    ACTION_INPUT_COUNT, ACTION_LAYER_SIZES, ACTION_OUTPUT_COUNT, Action, BASE_INPUT_COUNT,
-    CONNECTION_BUNDLE_SIZE, CONSERVE_OUTPUT, ConnectionBundle, DEFAULT_RANDOM_SEED,
-    DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DIMENSIONS, Economy, Entity, EntityId, EntityKind,
-    GET_TO_KNOW_LAYER_SIZES, GIVE_OUTPUT_START, INITIAL_ENTITY_MONEY, Inventory,
+    ACTION_LAYER_SIZES, ACTION_OUTPUT_COUNT, Action, CONNECTION_BUNDLE_SIZE, ConnectionBundle,
+    DEFAULT_RANDOM_SEED, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DIMENSIONS, Economy, Entity,
+    EntityId, EntityKind, GET_TO_KNOW_LAYER_SIZES, INITIAL_ENTITY_MONEY, Inventory,
     KNOWN_PERSON_COUNT, KNOWN_PERSON_MASK_WORDS, KnownPeoplePool, MONOMIAL_FEATURE_COUNT, Need,
-    NeedComponent, PREDICT_OUTPUT_START, Position, PropertyPoint, ReaderKind, ReaderPool,
-    STARTING_POPULATION, World, give_output, predict_output, DealBook, StockBook,
+    NeedComponent, Position, PropertyPoint, ReaderKind, ReaderPool, STARTING_POPULATION, World,
+    DealBook, StockBook,
 };
 
 const BASELINE_NEED_RECOVERY_RATE: f32 = 0.05;
@@ -314,7 +314,12 @@ impl Village {
         }
         drop(plan);
 
-        let action_inputs = self.build_action_inputs();
+        let action_inputs = build_action_inputs(
+            &self.population,
+            &self.entity_indices,
+            &self.known_people,
+            &self.world,
+        );
         let logits = evaluator.evaluate(&self.action_brains, &action_inputs)?;
         ensure!(
             logits.len() == population * ACTION_OUTPUT_COUNT,
@@ -323,7 +328,7 @@ impl Village {
         let actions = (0..population)
             .map(|entity| {
                 let row = &logits[entity * ACTION_OUTPUT_COUNT..(entity + 1) * ACTION_OUTPUT_COUNT];
-                self.decode_action(entity, row)
+                decode_action(&self.population, &self.known_people, entity, row)
             })
             .collect::<Vec<_>>();
         drop(logits);
@@ -580,89 +585,6 @@ impl Village {
         indices
     }
 
-    fn build_action_inputs(&self) -> Vec<f32> {
-        let mut inputs = vec![0.0; self.population.len() * ACTION_INPUT_COUNT];
-        let world_material = log_normalize(self.world.total_deposited_material());
-
-        for (entity_index, entity) in self.population.iter().enumerate() {
-            let row = &mut inputs
-                [entity_index * ACTION_INPUT_COUNT..(entity_index + 1) * ACTION_INPUT_COUNT];
-            row[0] = log_normalize(entity.money() as u128);
-            row[1] = log_normalize(entity.inventory().total_units());
-            row[2] = world_material;
-
-            for slot in 0..KNOWN_PERSON_COUNT {
-                if !self.known_people.is_active(entity_index, slot) {
-                    continue;
-                }
-                let Some(known_id) = self.known_people.occupant(entity_index, slot) else {
-                    continue;
-                };
-                if let Some(&known_index) = self.entity_indices.get(&known_id) {
-                    row[BASE_INPUT_COUNT + slot] =
-                        log_normalize(self.population[known_index].money() as u128);
-                }
-            }
-        }
-        inputs
-    }
-
-    fn decode_action(&self, entity: usize, logits: &[f32]) -> Action {
-        debug_assert_eq!(logits.len(), ACTION_OUTPUT_COUNT);
-        let mut best_output = CONSERVE_OUTPUT;
-        let mut best = finite_logit(logits[CONSERVE_OUTPUT]);
-        let mut second = f32::NEG_INFINITY;
-
-        let mut consider = |output: usize| {
-            let value = finite_logit(logits[output]);
-            match value.total_cmp(&best) {
-                Ordering::Greater => {
-                    second = best;
-                    best = value;
-                    best_output = output;
-                }
-                _ if value.total_cmp(&second) == Ordering::Greater => second = value,
-                _ => {}
-            }
-        };
-        for slot in 0..KNOWN_PERSON_COUNT {
-            if self.known_people.is_active(entity, slot) {
-                consider(predict_output(slot));
-                consider(give_output(slot));
-            }
-        }
-
-        if best_output == CONSERVE_OUTPUT {
-            return Action::DoNothing;
-        }
-        let margin = if second.is_finite() {
-            (best - second).max(0.0)
-        } else {
-            f32::INFINITY
-        };
-        let confidence = if margin.is_infinite() {
-            1.0
-        } else {
-            -(-margin).exp_m1()
-        };
-        let available = self.population[entity].money();
-        let amount = ((available as f64) * confidence as f64).floor() as u64;
-
-        if best_output < GIVE_OUTPUT_START {
-            let slot = best_output - PREDICT_OUTPUT_START;
-            Action::Predict {
-                amount,
-                target: self.known_people.occupant(entity, slot).unwrap(),
-            }
-        } else {
-            let slot = best_output - GIVE_OUTPUT_START;
-            Action::Give {
-                amount,
-                target: self.known_people.occupant(entity, slot).unwrap(),
-            }
-        }
-    }
-
     /// Temporary action adapter. Give transfers are staged and Predict has no
     /// world effect; neither behavior is part of the settled economic model.
     fn apply_actions(&mut self, actions: &[Action]) {
@@ -748,15 +670,6 @@ impl Village {
 }
 
 #[inline]
-fn finite_logit(value: f32) -> f32 {
-    if value.is_finite() {
-        value
-    } else {
-        f32::NEG_INFINITY
-    }
-}
-
-#[inline]
 fn mask_bit(mask: &[u64; KNOWN_PERSON_MASK_WORDS], slot: usize) -> bool {
     mask[slot / 64] & (1_u64 << (slot % 64)) != 0
 }
@@ -764,13 +677,6 @@ fn mask_bit(mask: &[u64; KNOWN_PERSON_MASK_WORDS], slot: usize) -> bool {
 #[inline]
 fn set_mask_bit(mask: &mut [u64; KNOWN_PERSON_MASK_WORDS], slot: usize) {
     mask[slot / 64] |= 1_u64 << (slot % 64);
-}
-
-/// Fixed log normalization keeps a resource value comparable between ticks and
-/// maps the full u64 resource range to `[0, 1]`.
-fn log_normalize(value: u128) -> f32 {
-    let capped = value.min(u64::MAX as u128) as f64;
-    (capped.ln_1p() / (u64::MAX as f64).ln_1p()) as f32
 }
 
 #[cfg(test)]

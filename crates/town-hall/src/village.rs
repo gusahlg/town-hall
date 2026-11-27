@@ -8,7 +8,7 @@ use rayon::prelude::*;
 use crate::decoding::decode_action;
 use crate::observations::build_action_inputs;
 use crate::{
-    ACTION_LAYER_SIZES, ACTION_OUTPUT_COUNT, Action, CONNECTION_BUNDLE_SIZE, ConnectionBundle,
+    ACTION_LAYER_SIZES, ACTION_OUTPUT_COUNT, entity::Action, CONNECTION_BUNDLE_SIZE, ConnectionBundle,
     DEFAULT_RANDOM_SEED, DEFAULT_WORLD_HEIGHT, DEFAULT_WORLD_WIDTH, DIMENSIONS, Economy, Entity,
     EntityId, EntityKind, GET_TO_KNOW_LAYER_SIZES, INITIAL_ENTITY_MONEY, Inventory,
     KNOWN_PERSON_COUNT, KNOWN_PERSON_MASK_WORDS, KnownPeoplePool, MONOMIAL_FEATURE_COUNT, Need,

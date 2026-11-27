@@ -6,12 +6,13 @@ use crate::Economy;
 use super::EntityId;
 
 /// The Action enum is what the entity's decisions gets decoded into and then acted upon
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
     DoContractedWork { deal: DealId },
     AcceptDeal { deal: DealId },
     DeclineDeal { deal: DealId },
-    NegotiateDeal { deal: DealId },
+    // Proposing changes to an existing deal.
+    NegotiateDeal { deal: DealId, modified_version: Deal },
 
     BuyGood { },
     Give { amount: u64, target: EntityId },
@@ -21,6 +22,7 @@ pub(crate) enum Action {
     DoNothing,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Deal {
     state: DealState,
     // The number of ticks going forward that the deal applies.
@@ -77,6 +79,7 @@ pub struct BreakConditionContext<'a> {
 }
 
 // Pending deals are merely proposals and do not apply yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DealState {
     Pending,
     Active,

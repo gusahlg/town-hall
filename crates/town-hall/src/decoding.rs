@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 
 use crate::{
-    ACTION_OUTPUT_COUNT, Action, CONSERVE_OUTPUT, Entity, GIVE_OUTPUT_START, KNOWN_PERSON_COUNT,
+    ACTION_OUTPUT_COUNT, entity::Action, CONSERVE_OUTPUT, Entity, GIVE_OUTPUT_START, KNOWN_PERSON_COUNT,
     KnownPeoplePool, PREDICT_OUTPUT_START, give_output, predict_output,
 };
 

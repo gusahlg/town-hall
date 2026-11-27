@@ -11,6 +11,7 @@ pub use goods::*;
 pub use needs::*;
 pub use recipes::*;
 pub use resources::*;
+pub(crate) use bookkeeping::*;
 
 use std::collections::{BTreeMap, HashMap};
 

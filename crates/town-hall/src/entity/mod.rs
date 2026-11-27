@@ -5,7 +5,7 @@
 use crate::{Inventory, Need, Position};
 
 mod actions;
-pub use actions::*;
+pub(crate) use actions::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EntityId(pub u128);
